@@ -1,0 +1,35 @@
+# 本地工作区与缓存，仅限插件根目录
+/local/
+/.screenshots/
+/tmp/
+
+# 技能目录策略
+# skills/arsgraphica 是独立 Git 仓库（子模块），父仓库只跟踪 .gitmodules 与 gitlink。
+# 不要新增 skills/、skills/* 形式的忽略规则。
+
+# Python 缓存与虚拟环境
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# 打包与本地备份产物
+*.zip
+*.bundle
+
+# 凭据
+.env
+.env.*
+
+# 编辑器与系统文件
+.vscode/
+.idea/
+.trae/
+.codebuddy/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 日志与临时文件
+*.log
+*.tmp

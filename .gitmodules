@@ -1,0 +1,3 @@
+[submodule "skills/arsgraphica"]
+	path = skills/arsgraphica
+	url = https://github.com/ursa-minor-alkaid/Ars-Graphica.git
