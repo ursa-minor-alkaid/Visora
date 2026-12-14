@@ -1,6 +1,6 @@
 {
   "name": "visora",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "description": "精准图形与文档可视化插件：纳入 ArsGraphica（Git 子模块）技能，把文字描述或图片转换为独立静态 SVG 文件，保证文字定位精确、元素对齐、箭头方向正确，并支持按需导出高清 PNG；附 Md2Roadmap 与 Md2Mindmap 两个斜杠命令，把 Markdown 转成单文件 HTML 的待办画板与思维导图。",
   "author": {
