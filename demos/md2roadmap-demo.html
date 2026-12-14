@@ -1,0 +1,1195 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>语义工程平台 v1 交付计划</title>
+<style>
+:root {
+  color-scheme: light;
+  /* 表面：哑光纯色 */
+  --bg-canvas: #EEECE7;
+  --bg-dot: #D2CFC8;
+  --surface: #F7F5F0;
+  --surface-hover: #E9E6E0;
+  --line: #CFCBC3;
+  --line-strong: #1B1B1B;
+
+  /* 文字层级 */
+  --text-main: #1B1B1B;
+  --text-sub: #6E6C67;
+  --text-muted: #A6A39C;
+
+  /* 唯一强调色 */
+  --accent: #E8571F;
+  --accent-soft: #F6E3D9;
+  --accent-ring: rgba(232, 87, 31, 0.16);
+
+  /* 立体层级：凸起件、按键、凹槽 */
+  --slab-top: #FBFAF7;
+  --slab-bottom: #F2F0EA;
+  --key-top: #FDFCFA;
+  --key-bottom: #EFECE6;
+  --edge-light: rgba(255, 255, 255, 0.9);
+  --edge-dark: rgba(27, 27, 27, 0.08);
+  --shadow-slab: inset 0 1px 0 var(--edge-light), inset 0 -1px 0 var(--edge-dark), 0 1px 1px rgba(27, 27, 27, 0.14), 0 10px 24px rgba(27, 27, 27, 0.10);
+  --shadow-card: inset 0 1px 0 var(--edge-light), inset 0 -1px 0 var(--edge-dark), 0 1px 1px rgba(27, 27, 27, 0.12), 0 6px 16px rgba(27, 27, 27, 0.10);
+  --shadow-card-drag: inset 0 1px 0 var(--edge-light), 0 2px 3px rgba(27, 27, 27, 0.16), 0 20px 40px rgba(27, 27, 27, 0.20);
+  --shadow-key: inset 0 1px 0 var(--edge-light), inset 0 -1px 0 var(--edge-dark), 0 1px 1px rgba(27, 27, 27, 0.22), 0 3px 6px rgba(27, 27, 27, 0.14);
+  --shadow-key-down: inset 0 1px 3px rgba(27, 27, 27, 0.24), inset 0 -1px 0 rgba(255, 255, 255, 0.7);
+  --shadow-well: inset 0 1px 3px rgba(27, 27, 27, 0.22), inset 0 -1px 0 rgba(255, 255, 255, 0.8);
+
+  /* 圆角与动效 */
+  --radius-panel: 6px;
+  --radius-item: 4px;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --dur: 160ms;
+}
+
+* { box-sizing: border-box; }
+
+html, body { height: 100%; }
+
+body {
+  margin: 0;
+  overflow: hidden;
+  background: var(--bg-canvas);
+  color: var(--text-main);
+  font-family: "Helvetica Neue", Helvetica, Arial, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+/* 画板底纹 */
+#board {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  background-color: var(--bg-canvas);
+  background-image: radial-gradient(circle, var(--bg-dot) 1px, transparent 1px);
+  background-size: 20px 20px;
+  background-position: 0 0;
+  cursor: grab;
+  touch-action: none;
+}
+#board.panning { cursor: grabbing; }
+
+/* 舞台 */
+#canvas-stage {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  z-index: 2;
+  transform-origin: 0 0;
+}
+
+/* 待办卡片 */
+.card {
+  position: absolute;
+  width: 340px;
+  background: linear-gradient(180deg, var(--slab-top), var(--slab-bottom));
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-card);
+  z-index: 3;
+  transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+}
+.card.dragging {
+  z-index: 10;
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-card-drag);
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 10px 10px 8px;
+  border-bottom: 1px solid var(--line);
+  cursor: grab;
+  touch-action: none;
+}
+.card.collapsed .card-head {
+  border-bottom-color: transparent;
+}
+.card.dragging .card-head { cursor: grabbing; }
+
+.handle {
+  flex: 0 0 auto;
+  color: var(--text-muted);
+  display: block;
+}
+.card.dragging .handle { color: var(--text-sub); }
+
+.badge {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-item);
+  border: 1px dashed var(--line);
+  background: var(--bg-canvas);
+  box-shadow: var(--shadow-well);
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.badge.doing {
+  border-style: solid;
+  border-color: var(--text-main);
+  background: linear-gradient(180deg, var(--key-top), var(--key-bottom));
+  box-shadow: var(--shadow-key);
+  color: var(--text-main);
+}
+.badge.done {
+  border-style: solid;
+  border-color: var(--text-main);
+  background: linear-gradient(180deg, #2E2E2C, var(--text-main));
+  box-shadow: var(--shadow-key);
+  color: var(--surface);
+}
+
+.card-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  word-break: break-word;
+}
+
+.card-meta {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: var(--text-sub);
+  white-space: nowrap;
+}
+.card-meta.done { color: var(--text-main); }
+
+.fold {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-item);
+  background: linear-gradient(180deg, var(--key-top), var(--key-bottom));
+  box-shadow: var(--shadow-key);
+  color: var(--text-sub);
+  cursor: pointer;
+  transition: transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.fold:hover { color: var(--accent); }
+.fold:active {
+  transform: translateY(1px);
+  box-shadow: var(--shadow-key-down);
+}
+.fold svg { transition: transform var(--dur) var(--ease); }
+.card.collapsed .fold svg { transform: rotate(-90deg); }
+
+.card-body {
+  padding: 8px 10px 12px;
+}
+.card.collapsed .card-body { display: none; }
+
+/* 内容项 */
+.item-group {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--text-sub);
+  border-bottom: 1px solid var(--line);
+  padding: 10px 2px 6px;
+}
+.item-group:first-child { padding-top: 2px; }
+
+.item-note {
+  background: var(--surface-hover);
+  border-left: 2px solid var(--line-strong);
+  border-radius: var(--radius-item);
+  box-shadow: var(--shadow-well);
+  padding: 8px 10px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  margin: 8px 0 2px;
+}
+.item-note:first-child { margin-top: 2px; }
+
+.task {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-item);
+  cursor: pointer;
+}
+.task:hover { background: var(--surface-hover); }
+.task.indent-1 { margin-left: 22px; }
+
+.cb {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  margin-top: 1px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--bg-canvas);
+  box-shadow: var(--shadow-well);
+  transition: background-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+}
+.task.indent-1 .cb {
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+}
+.cb svg {
+  opacity: 0;
+  transition: opacity var(--dur) var(--ease);
+}
+.task.done .cb {
+  background: linear-gradient(180deg, #F06A33, var(--accent));
+  border-color: #C9460F;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 1px 2px rgba(27, 27, 27, 0.30);
+}
+.task.done .cb svg { opacity: 1; }
+
+.task-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  word-break: break-word;
+}
+.task.done .task-text {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+.task-date {
+  margin-left: auto;
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-size: 11.5px;
+  line-height: 1.4;
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  color: var(--text-sub);
+}
+.task.done .task-date {
+  color: var(--text-muted);
+  border-color: var(--bg-dot);
+}
+
+.task-text strong { font-weight: 600; }
+.task-text code,
+.item-note code {
+  background: var(--surface-hover);
+  border-radius: 2px;
+  padding: 0 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+}
+
+/* 顶部悬浮进度看板 */
+#hud {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(860px, calc(100vw - 32px));
+  z-index: 50;
+  background: linear-gradient(180deg, var(--slab-top), var(--slab-bottom));
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-slab);
+  padding: 12px 16px;
+}
+.hud-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+#status-dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--text-muted);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.45);
+}
+#status-dot.is-active {
+  background: var(--accent);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.55), 0 0 0 2px var(--accent-ring);
+}
+#status-dot.is-done { background: var(--text-main); }
+
+#board-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#status-text {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: var(--text-sub);
+}
+.hud-actions {
+  margin-left: auto;
+  flex: 0 0 auto;
+  display: flex;
+  gap: 6px;
+}
+.hud-actions button {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-item);
+  background: linear-gradient(180deg, var(--key-top), var(--key-bottom));
+  box-shadow: var(--shadow-key);
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease), color var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+.hud-actions button:hover { color: var(--accent); }
+.hud-actions button:active {
+  transform: translateY(1px);
+  box-shadow: var(--shadow-key-down);
+}
+.hud-actions button.active {
+  border-color: var(--accent);
+  color: var(--accent);
+  box-shadow: var(--shadow-key-down);
+}
+
+.hud-progress {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+}
+.bar {
+  flex: 1 1 auto;
+  height: 6px;
+  background: var(--bg-canvas);
+  border-radius: 3px;
+  box-shadow: var(--shadow-well);
+  overflow: hidden;
+}
+#bar-fill {
+  width: 0;
+  height: 100%;
+  background: linear-gradient(180deg, #F06A33, var(--accent));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  transition: width var(--dur) var(--ease);
+}
+#pct {
+  flex: 0 0 auto;
+  min-width: 38px;
+  text-align: right;
+  font-size: 13px;
+  color: var(--text-main);
+}
+#count {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: var(--text-sub);
+}
+
+@keyframes dotFlash {
+  0%, 16.6% { background-color: var(--accent); }
+  16.7%, 33.3% { background-color: var(--text-main); }
+  33.4%, 50% { background-color: var(--accent); }
+  50.1%, 66.6% { background-color: var(--text-main); }
+  66.7%, 83.3% { background-color: var(--accent); }
+  83.4%, 100% { background-color: var(--text-main); }
+}
+#status-dot.flash { animation: dotFlash 1.2s linear; }
+
+/* 左下角倒计时 */
+#countdown {
+  position: fixed;
+  left: 20px;
+  bottom: 20px;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  background: linear-gradient(180deg, var(--slab-top), var(--slab-bottom));
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-slab);
+}
+.cd-icon {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-item);
+  background: linear-gradient(180deg, var(--key-top), var(--key-bottom));
+  box-shadow: var(--shadow-key);
+  color: var(--text-sub);
+}
+.cd-icon.urgent { color: var(--accent); }
+.cd-main {
+  font-size: 14px;
+  line-height: 1.3;
+  color: var(--text-main);
+}
+.cd-main .num {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text-sub);
+  margin: 0 2px;
+}
+.cd-main.urgent .num { color: var(--accent); }
+.cd-sub {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--text-sub);
+}
+
+/* 右下角缩放控件 */
+#zoom {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  background: linear-gradient(180deg, var(--slab-top), var(--slab-bottom));
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-slab);
+}
+.zoom-row { display: flex; align-items: stretch; gap: 4px; }
+#zoom-out, #zoom-in, #zoom-pct {
+  height: 28px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-item);
+  background: linear-gradient(180deg, var(--key-top), var(--key-bottom));
+  box-shadow: var(--shadow-key);
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 13px;
+  padding: 0;
+  cursor: pointer;
+  transition: transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+#zoom-out, #zoom-in {
+  width: 32px;
+  font-size: 16px;
+  line-height: 1;
+}
+#zoom-out:hover, #zoom-in:hover, #zoom-pct:hover { color: var(--accent); }
+#zoom-out:active, #zoom-in:active, #zoom-pct:active {
+  transform: translateY(1px);
+  box-shadow: var(--shadow-key-down);
+}
+#zoom-pct { width: 58px; }
+.zoom-hint {
+  padding: 6px 6px 2px;
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+</style>
+</head>
+<body>
+
+<div id="board"></div>
+<div id="canvas-stage"></div>
+
+<header id="hud">
+  <div class="hud-row">
+    <span id="status-dot"></span>
+    <h1 id="board-title"></h1>
+    <span id="status-text">待开始</span>
+    <div class="hud-actions">
+      <button type="button" id="btn-sort">按日期排序</button>
+      <button type="button" id="btn-tidy">整理排布</button>
+      <button type="button" id="btn-collapse">全部折叠</button>
+      <button type="button" id="btn-reset">重置进度</button>
+    </div>
+  </div>
+  <div class="hud-progress">
+    <div class="bar"><div id="bar-fill"></div></div>
+    <span id="pct">0%</span>
+    <span id="count">0 / 0 项</span>
+  </div>
+</header>
+
+<div id="countdown">
+  <div class="cd-icon" id="cd-icon">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="3" y="5" width="18" height="16" rx="2"></rect>
+      <path d="M8 3v4M16 3v4M3 10h18"></path>
+    </svg>
+  </div>
+  <div class="cd-info">
+    <div class="cd-main" id="cd-main"></div>
+    <div class="cd-sub">目标截止：<span id="cd-date"></span></div>
+  </div>
+</div>
+
+<div id="zoom">
+  <div class="zoom-row">
+    <button type="button" id="zoom-out" aria-label="缩小">－</button>
+    <button type="button" id="zoom-pct" title="重置为 100%">100%</button>
+    <button type="button" id="zoom-in" aria-label="放大">＋</button>
+  </div>
+  <div class="zoom-hint">滚轮缩放 · 拖动画板平移 · 拖动卡片排版</div>
+</div>
+
+<script>
+const BOARD_DATA = {
+  title: "语义工程平台 v1 交付计划",
+  deadline: "2026-12-31",
+  phases: [
+    {
+      id: "phase-1",
+      title: "阶段一 需求与调研",
+      items: [
+        { id: "t-1-1", type: "task", text: "访谈 5 位研究组成员", date: "12/15", sortDate: "2026-12-15", defaultDone: true, indent: 0 },
+        { id: "t-1-2", type: "task", text: "整理综述与调研笔记", date: "12/16", sortDate: "2026-12-16", defaultDone: false, indent: 0 },
+        { type: "group", text: "调研方法" },
+        { id: "t-1-3", type: "task", text: "半结构化访谈提纲", date: "12/17", sortDate: "2026-12-17", defaultDone: false, indent: 0 },
+        { id: "t-1-4", type: "task", text: "问卷回收 20 份", date: "12/18", sortDate: "2026-12-18", defaultDone: false, indent: 0 }
+      ]
+    },
+    {
+      id: "phase-2",
+      title: "阶段二 原型实现",
+      items: [
+        { type: "note", text: "原型先验证画板、拖拽与排序三种交互。" },
+        { type: "group", text: "画板" },
+        { id: "t-2-1", type: "task", text: "点阵底纹与缩放控件", date: "12/19", sortDate: "2026-12-19", defaultDone: true, indent: 0 },
+        { id: "t-2-2", type: "task", text: "卡片自由拖拽", date: "12/22", sortDate: "2026-12-22", defaultDone: false, indent: 0 },
+        { id: "t-2-3", type: "task", text: "缩放换算校验", date: "12/23", sortDate: "2026-12-23", defaultDone: false, indent: 1 },
+        { type: "group", text: "数据" },
+        { id: "t-2-4", type: "task", text: "本地持久化", date: "12/24", sortDate: "2026-12-24", defaultDone: false, indent: 0 },
+        { id: "t-2-5", type: "task", text: "按日期排序", date: "12/26", sortDate: "2026-12-26", defaultDone: false, indent: 0 }
+      ]
+    },
+    {
+      id: "phase-3",
+      title: "阶段三 验收交付",
+      items: [
+        { type: "note", text: "验收前冻结范围，只修阻塞问题。" },
+        { id: "t-3-1", type: "task", text: "内部走查", date: "12/29", sortDate: "2026-12-29", defaultDone: false, indent: 0 },
+        { id: "t-3-2", type: "task", text: "交付 **文档** 与演示", date: "12/31", sortDate: "2026-12-31", defaultDone: false, indent: 0 },
+        { id: "t-3-3", type: "task", text: "归档 `v1.0` 标签", date: "12/31", sortDate: "2026-12-31", defaultDone: false, indent: 0 }
+      ]
+    }
+  ]
+};
+
+const STORAGE_KEY = "rams_todo_board_v1_" + encodeURIComponent(BOARD_DATA.title);
+const MIN_SCALE = 0.45;
+const MAX_SCALE = 1.5;
+const BASE_DOT_GAP = 20;
+const GRID_X = 60;
+const GRID_Y = 140;
+const GRID_PITCH = 380;
+const GRID_GAP_Y = 40;
+const GRID_COLS = 3;
+
+const CHECK_BOX = '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg>';
+const CHECK_BADGE = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#F7F5F0" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg>';
+const CHEVRON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>';
+const HANDLE = '<svg class="handle" width="10" height="16" viewBox="0 0 10 16" fill="currentColor" aria-hidden="true"><circle cx="3" cy="4" r="1.1"></circle><circle cx="7" cy="4" r="1.1"></circle><circle cx="3" cy="8" r="1.1"></circle><circle cx="7" cy="8" r="1.1"></circle><circle cx="3" cy="12" r="1.1"></circle><circle cx="7" cy="12" r="1.1"></circle></svg>';
+
+const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+const round = (v) => Math.round(v * 100) / 100;
+
+const allTasks = [];
+const PHASE_BY_TASK = {};
+BOARD_DATA.phases.forEach((phase) => {
+  phase.items.forEach((item) => {
+    if (item.type === "task") {
+      allTasks.push(item);
+      PHASE_BY_TASK[item.id] = phase;
+    }
+  });
+});
+
+const defaultDone = {};
+allTasks.forEach((t) => { defaultDone[t.id] = !!t.defaultDone; });
+
+const state = {
+  done: Object.assign({}, defaultDone),
+  collapsed: {},
+  positions: {},
+  view: { panX: 0, panY: 0, scale: 1 },
+  sortByDate: false
+};
+
+(function loadState() {
+  let saved = null;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) saved = JSON.parse(raw);
+  } catch (err) {
+    saved = null;
+  }
+  if (!saved) return;
+
+  if (saved.done && typeof saved.done === "object") {
+    Object.keys(defaultDone).forEach((id) => {
+      if (typeof saved.done[id] === "boolean") state.done[id] = saved.done[id];
+    });
+  }
+  if (saved.collapsed && typeof saved.collapsed === "object") {
+    BOARD_DATA.phases.forEach((p) => {
+      state.collapsed[p.id] = !!saved.collapsed[p.id];
+    });
+  }
+  if (saved.positions && typeof saved.positions === "object") {
+    Object.keys(saved.positions).forEach((id) => {
+      const p = saved.positions[id];
+      if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) {
+        state.positions[id] = { x: p.x, y: p.y };
+      }
+    });
+  }
+  if (saved.view && Number.isFinite(saved.view.panX) && Number.isFinite(saved.view.panY) && Number.isFinite(saved.view.scale)) {
+    state.view = {
+      panX: saved.view.panX,
+      panY: saved.view.panY,
+      scale: clamp(saved.view.scale, MIN_SCALE, MAX_SCALE)
+    };
+  }
+  state.sortByDate = !!saved.sortByDate;
+})();
+
+function save() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch (err) {
+    /* 本地存储不可用时保持内存状态 */
+  }
+}
+
+let saveTimer = 0;
+function saveSoon() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(save, 200);
+}
+
+const board = document.getElementById("board");
+const stage = document.getElementById("canvas-stage");
+const dot = document.getElementById("status-dot");
+const boardTitle = document.getElementById("board-title");
+const statusText = document.getElementById("status-text");
+const barFill = document.getElementById("bar-fill");
+const pctEl = document.getElementById("pct");
+const countEl = document.getElementById("count");
+const btnSort = document.getElementById("btn-sort");
+const btnTidy = document.getElementById("btn-tidy");
+const btnCollapse = document.getElementById("btn-collapse");
+const btnReset = document.getElementById("btn-reset");
+const cdIcon = document.getElementById("cd-icon");
+const cdMain = document.getElementById("cd-main");
+const cdDate = document.getElementById("cd-date");
+const zoomPct = document.getElementById("zoom-pct");
+const zoomIn = document.getElementById("zoom-in");
+const zoomOut = document.getElementById("zoom-out");
+
+function esc(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function fmt(s) {
+  let out = esc(s);
+  out = out.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+  out = out.replace(/`([^`]+)`/g, "<code>$1</code>");
+  return out;
+}
+
+function getProgress() {
+  const total = allTasks.length;
+  let done = 0;
+  allTasks.forEach((t) => { if (state.done[t.id]) done += 1; });
+  return { total: total, done: done, pct: total ? Math.round((done / total) * 100) : 0 };
+}
+
+function refreshCard(el, phase) {
+  const index = Number(el.dataset.index) || 1;
+  const tasks = phase.items.filter((i) => i.type === "task");
+  const total = tasks.length;
+  let done = 0;
+  tasks.forEach((t) => { if (state.done[t.id]) done += 1; });
+  const complete = total > 0 && done === total;
+
+  const badge = el.querySelector(".badge");
+  const meta = el.querySelector(".card-meta");
+
+  badge.className = "badge" + (done === 0 ? "" : complete ? " done" : " doing");
+  badge.innerHTML = complete ? CHECK_BADGE : String(index);
+  meta.textContent = complete ? "已完成" : done + "/" + total;
+  meta.classList.toggle("done", complete);
+}
+
+function updateProgress() {
+  const progress = getProgress();
+  barFill.style.width = progress.pct + "%";
+  pctEl.textContent = progress.pct + "%";
+  countEl.textContent = progress.done + " / " + progress.total + " 项";
+
+  let label = "待开始";
+  let cls = "";
+  if (progress.pct === 100) {
+    label = "全部完成";
+    cls = "is-done";
+  } else if (progress.pct >= 50) {
+    label = "过半";
+    cls = "is-active";
+  } else if (progress.pct > 0) {
+    label = "进行中";
+    cls = "is-active";
+  }
+  statusText.textContent = label;
+  dot.classList.remove("is-active", "is-done");
+  if (cls) dot.classList.add(cls);
+  return progress;
+}
+
+function flashDot() {
+  dot.classList.remove("flash");
+  void dot.offsetWidth;
+  dot.classList.add("flash");
+  setTimeout(() => { dot.classList.remove("flash"); }, 1300);
+}
+
+function updateCountdown() {
+  const parts = BOARD_DATA.deadline.split("-").map(Number);
+  const target = new Date(parts[0], parts[1] - 1, parts[2]);
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const days = Math.round((target - today) / 86400000);
+  const urgent = days <= 3;
+
+  cdIcon.classList.toggle("urgent", urgent);
+  cdMain.classList.toggle("urgent", urgent);
+
+  if (days > 3) {
+    cdMain.innerHTML = '距离截止还有 <span class="num">' + days + "</span> 天";
+  } else if (days > 0) {
+    cdMain.innerHTML = '仅剩 <span class="num">' + days + "</span> 天";
+  } else if (days === 0) {
+    cdMain.textContent = "截止日就是今天";
+  } else {
+    cdMain.innerHTML = '已超过截止日 <span class="num">' + Math.abs(days) + "</span> 天";
+  }
+  cdDate.textContent = BOARD_DATA.deadline;
+}
+
+function taskUnits(phase) {
+  const notes = phase.items.filter((i) => i.type === "note");
+  const units = [];
+  let order = 0;
+  phase.items.forEach((item) => {
+    if (item.type !== "task") return;
+    if (item.indent === 0 || units.length === 0) {
+      units.push({ main: item, subs: [], order: order });
+    } else {
+      units[units.length - 1].subs.push(item);
+    }
+    order += 1;
+  });
+  return { notes: notes, units: units };
+}
+
+function displayItems(phase) {
+  if (!state.sortByDate) return phase.items;
+  const grouped = taskUnits(phase);
+  const sorted = grouped.units.slice().sort((a, b) => {
+    if (a.main.sortDate < b.main.sortDate) return -1;
+    if (a.main.sortDate > b.main.sortDate) return 1;
+    return a.order - b.order;
+  });
+  const out = grouped.notes.slice();
+  sorted.forEach((u) => {
+    out.push(u.main);
+    u.subs.forEach((s) => out.push(s));
+  });
+  return out;
+}
+
+function orderedPhases() {
+  const list = BOARD_DATA.phases.slice();
+  if (!state.sortByDate) return list;
+  const withKey = list.map((phase, index) => {
+    const dates = phase.items.filter((i) => i.type === "task").map((t) => t.sortDate).sort();
+    return { phase: phase, index: index, key: dates.length ? dates[0] : "\uffff" };
+  });
+  withKey.sort((a, b) => {
+    if (a.key < b.key) return -1;
+    if (a.key > b.key) return 1;
+    return a.index - b.index;
+  });
+  return withKey.map((o) => o.phase);
+}
+
+function taskHtml(task) {
+  const done = !!state.done[task.id];
+  return '<div class="task' + (done ? " done" : "") + (task.indent ? " indent-1" : "") + '" data-task="' + esc(task.id) + '">' +
+    '<span class="cb">' + CHECK_BOX + "</span>" +
+    '<span class="task-text">' + fmt(task.text) + "</span>" +
+    '<span class="task-date">' + esc(task.date) + "</span>" +
+    "</div>";
+}
+
+function bodyHtml(phase) {
+  return displayItems(phase).map((item) => {
+    if (item.type === "group") return '<div class="item-group">' + fmt(item.text) + "</div>";
+    if (item.type === "note") return '<div class="item-note">' + fmt(item.text) + "</div>";
+    return taskHtml(item);
+  }).join("");
+}
+
+function buildCard(phase, index) {
+  const el = document.createElement("article");
+  el.className = "card" + (state.collapsed[phase.id] ? " collapsed" : "");
+  el.dataset.id = phase.id;
+  el.dataset.index = String(index);
+
+  el.innerHTML =
+    '<header class="card-head">' +
+      HANDLE +
+      '<span class="badge"></span>' +
+      '<div class="card-title">' + fmt(phase.title) + "</div>" +
+      '<span class="card-meta"></span>' +
+      '<button type="button" class="fold" aria-label="折叠">' + CHEVRON + "</button>" +
+    "</header>" +
+    '<div class="card-body">' + bodyHtml(phase) + "</div>";
+
+  refreshCard(el, phase);
+
+  el.addEventListener("pointerdown", (e) => { e.stopPropagation(); });
+
+  el.querySelectorAll(".task").forEach((row) => {
+    row.addEventListener("click", () => toggleTask(row.dataset.task));
+  });
+
+  const fold = el.querySelector(".fold");
+  fold.addEventListener("pointerdown", (e) => { e.stopPropagation(); });
+  fold.addEventListener("click", (e) => {
+    e.stopPropagation();
+    toggleCollapse(phase.id);
+  });
+
+  const head = el.querySelector(".card-head");
+  head.addEventListener("pointerdown", (e) => {
+    if (e.target.closest(".fold")) return;
+    startCardDrag(el, e);
+  });
+
+  return el;
+}
+
+function computeGrid(phases, heights) {
+  const pos = {};
+  let rowTop = GRID_Y;
+  let rowHeight = 0;
+  let col = 0;
+
+  phases.forEach((phase, i) => {
+    if (col === GRID_COLS) {
+      rowTop += rowHeight + GRID_GAP_Y;
+      rowHeight = 0;
+      col = 0;
+    }
+    pos[phase.id] = { x: GRID_X + col * GRID_PITCH, y: rowTop };
+    rowHeight = Math.max(rowHeight, heights[i] || 0);
+    col += 1;
+  });
+  return pos;
+}
+
+function render() {
+  stage.innerHTML = "";
+  const phases = orderedPhases();
+  const cards = [];
+
+  phases.forEach((phase, i) => {
+    const el = buildCard(phase, i + 1);
+    stage.appendChild(el);
+    cards.push({ phase: phase, el: el, height: el.offsetHeight });
+  });
+
+  const grid = computeGrid(phases, cards.map((c) => c.height));
+
+  if (state.sortByDate) {
+    cards.forEach((c) => {
+      const p = grid[c.phase.id];
+      c.el.style.left = p.x + "px";
+      c.el.style.top = p.y + "px";
+    });
+  } else {
+    cards.forEach((c) => {
+      let p = state.positions[c.phase.id];
+      if (!p) {
+        p = grid[c.phase.id];
+        state.positions[c.phase.id] = { x: p.x, y: p.y };
+      }
+      c.el.style.left = p.x + "px";
+      c.el.style.top = p.y + "px";
+    });
+    save();
+  }
+
+  applyView();
+  updateProgress();
+  updateHudLabels();
+}
+
+function updateHudLabels() {
+  const allCollapsed = BOARD_DATA.phases.every((p) => !!state.collapsed[p.id]);
+  btnCollapse.textContent = allCollapsed ? "全部展开" : "全部折叠";
+  btnSort.textContent = state.sortByDate ? "日期近→远" : "按日期排序";
+  btnSort.classList.toggle("active", state.sortByDate);
+}
+
+function applyView() {
+  const v = state.view;
+  stage.style.transform = "translate(" + v.panX + "px, " + v.panY + "px) scale(" + v.scale + ")";
+
+  const gap = BASE_DOT_GAP * v.scale;
+  board.style.backgroundSize = gap + "px " + gap + "px";
+  board.style.backgroundPosition = v.panX + "px " + v.panY + "px";
+  zoomPct.textContent = Math.round(v.scale * 100) + "%";
+}
+
+function zoomAt(anchorX, anchorY, targetScale) {
+  const v = state.view;
+  const next = clamp(targetScale, MIN_SCALE, MAX_SCALE);
+  if (next === v.scale) return;
+  const worldX = (anchorX - v.panX) / v.scale;
+  const worldY = (anchorY - v.panY) / v.scale;
+  v.scale = next;
+  v.panX = anchorX - worldX * next;
+  v.panY = anchorY - worldY * next;
+  applyView();
+  saveSoon();
+}
+
+function centerView() {
+  const els = Array.prototype.slice.call(stage.querySelectorAll(".card"));
+  if (!els.length) return;
+
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  els.forEach((el) => {
+    const x = parseFloat(el.style.left) || 0;
+    const y = parseFloat(el.style.top) || 0;
+    minX = Math.min(minX, x);
+    minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x + el.offsetWidth);
+    maxY = Math.max(maxY, y + el.offsetHeight);
+  });
+
+  const w = maxX - minX;
+  const h = maxY - minY;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const topSafe = 116;
+  const bottomSafe = 96;
+  const availW = Math.max(1, vw - 80);
+  const availH = Math.max(1, vh - topSafe - bottomSafe);
+
+  let scale = state.view.scale;
+  const fit = Math.min(availW / w, availH / h);
+  if (fit < scale) scale = fit;
+  scale = clamp(scale, MIN_SCALE, MAX_SCALE);
+
+  state.view.scale = scale;
+  state.view.panX = vw / 2 - (minX + w / 2) * scale;
+  state.view.panY = topSafe + availH / 2 - (minY + h / 2) * scale;
+
+  applyView();
+  save();
+}
+
+function toggleTask(id) {
+  const phase = PHASE_BY_TASK[id];
+  if (!phase) return;
+
+  const before = getProgress().pct;
+  state.done[id] = !state.done[id];
+  save();
+
+  const cardEl = stage.querySelector('.card[data-id="' + phase.id + '"]');
+  if (cardEl) {
+    const row = cardEl.querySelector('.task[data-task="' + id + '"]');
+    if (row) row.classList.toggle("done", !!state.done[id]);
+    refreshCard(cardEl, phase);
+  }
+
+  const after = updateProgress();
+  if (after.pct === 100 && before < 100) flashDot();
+}
+
+function toggleCollapse(id) {
+  state.collapsed[id] = !state.collapsed[id];
+  save();
+  render();
+}
+
+function startCardDrag(el, e) {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  e.stopPropagation();
+
+  const phaseId = el.dataset.id;
+  const startX = e.clientX;
+  const startY = e.clientY;
+  const startLeft = parseFloat(el.style.left) || 0;
+  const startTop = parseFloat(el.style.top) || 0;
+
+  el.classList.add("dragging");
+  el.setPointerCapture(e.pointerId);
+
+  const onMove = (ev) => {
+    const dx = (ev.clientX - startX) / state.view.scale;
+    const dy = (ev.clientY - startY) / state.view.scale;
+    el.style.left = startLeft + dx + "px";
+    el.style.top = startTop + dy + "px";
+  };
+
+  const onUp = () => {
+    el.classList.remove("dragging");
+    el.removeEventListener("pointermove", onMove);
+    el.removeEventListener("pointerup", onUp);
+    el.removeEventListener("pointercancel", onUp);
+    if (!state.sortByDate) {
+      state.positions[phaseId] = {
+        x: round(parseFloat(el.style.left) || 0),
+        y: round(parseFloat(el.style.top) || 0)
+      };
+      save();
+    }
+  };
+
+  el.addEventListener("pointermove", onMove);
+  el.addEventListener("pointerup", onUp);
+  el.addEventListener("pointercancel", onUp);
+}
+
+let pan = null;
+
+board.addEventListener("pointerdown", (e) => {
+  if (e.button !== 0) return;
+  pan = {
+    x: e.clientX,
+    y: e.clientY,
+    panX: state.view.panX,
+    panY: state.view.panY
+  };
+  board.classList.add("panning");
+  board.setPointerCapture(e.pointerId);
+});
+
+board.addEventListener("pointermove", (e) => {
+  if (!pan) return;
+  state.view.panX = pan.panX + (e.clientX - pan.x);
+  state.view.panY = pan.panY + (e.clientY - pan.y);
+  applyView();
+});
+
+function endPan() {
+  if (!pan) return;
+  pan = null;
+  board.classList.remove("panning");
+  save();
+}
+board.addEventListener("pointerup", endPan);
+board.addEventListener("pointercancel", endPan);
+
+board.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  const factor = Math.exp(-e.deltaY * 0.0015);
+  zoomAt(e.clientX, e.clientY, state.view.scale * factor);
+}, { passive: false });
+
+zoomIn.addEventListener("click", () => {
+  zoomAt(window.innerWidth / 2, window.innerHeight / 2, state.view.scale * 1.15);
+});
+zoomOut.addEventListener("click", () => {
+  zoomAt(window.innerWidth / 2, window.innerHeight / 2, state.view.scale / 1.15);
+});
+zoomPct.addEventListener("click", () => {
+  zoomAt(window.innerWidth / 2, window.innerHeight / 2, 1);
+});
+
+btnSort.addEventListener("click", () => {
+  state.sortByDate = !state.sortByDate;
+  save();
+  render();
+});
+
+btnTidy.addEventListener("click", () => {
+  if (state.sortByDate) {
+    render();
+  } else {
+    state.positions = {};
+    render();
+  }
+  centerView();
+});
+
+btnCollapse.addEventListener("click", () => {
+  const target = !BOARD_DATA.phases.every((p) => !!state.collapsed[p.id]);
+  BOARD_DATA.phases.forEach((p) => { state.collapsed[p.id] = target; });
+  save();
+  render();
+});
+
+btnReset.addEventListener("click", () => {
+  if (!window.confirm("重置所有任务的勾选状态？")) return;
+  Object.keys(state.done).forEach((id) => { state.done[id] = false; });
+  save();
+  render();
+});
+
+boardTitle.textContent = BOARD_DATA.title;
+document.title = BOARD_DATA.title;
+
+render();
+updateCountdown();
+setInterval(updateCountdown, 60000);
+</script>
+</body>
+</html>
